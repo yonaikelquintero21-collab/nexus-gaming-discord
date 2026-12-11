@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NEXUS GAMING — Mi Discord</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 1. Server Rail -->
+    <aside class="server-rail" aria-label="Servidores">
+      <div id="server-list" class="server-list"></div>
+      <button id="btn-add-server" class="server-pill add-server" title="Crear servidor">+</button>
+    </aside>
+
+    <!-- 2. Channel Sidebar -->
+    <aside class="channel-sidebar">
+      <header class="server-header">
+        <div class="server-title-wrap">
+          <span class="neon-dot"></span>
+          <h1 id="current-server-name">NEXUS GAMING</h1>
+        </div>
+      </header>
+
+      <div class="channel-scroll">
+        <div class="channel-category">
+          <span>CANALES DE TEXTO</span>
+          <button class="cat-add-btn" data-type="text" title="Crear canal de texto">+</button>
+        </div>
+        <div id="text-channel-list" class="channel-list"></div>
+
+        <div class="channel-category">
+          <span>VOZ Y TRANSMISIÓN</span>
+          <button class="cat-add-btn" data-type="voice" title="Crear canal de voz">+</button>
+        </div>
+        <div id="voice-channel-list" class="channel-list"></div>
+      </div>
+
+      <!-- BeatsBot Music Player Panel -->
+      <div id="music-player-panel" class="music-player-panel hidden">
+        <div class="music-header">
+          <div class="eq-bars" id="music-eq">
+            <span></span><span></span><span></span><span></span>
+          </div>
+          <span class="music-bot-label">BeatsBot</span>
+          <span class="bot-badge">BOT</span>
+        </div>
+        <div id="music-track-title" class="music-track-title">Neon Nightdrive</div>
+        <div class="music-controls">
+          <button id="btn-music-toggle" class="music-ctrl-btn" title="Pausar/Reanudar">⏸️</button>
+          <button id="btn-music-skip" class="music-ctrl-btn" title="Siguiente">⏭️</button>
+          <button id="btn-music-stop" class="music-ctrl-btn danger" title="Detener">⏹️</button>
+        </div>
+      </div>
+
+      <!-- Connected Voice Panel -->
+      <div id="voice-status-panel" class="voice-status-panel hidden">
+        <div class="voice-status-top">
+          <div>
+            <div class="voice-status-label">● Voz conectada</div>
+            <div id="voice-connected-name" class="voice-status-channel">Squad Voice</div>
+          </div>
+          <button id="btn-disconnect-voice" class="icon-btn danger" title="Desconectar">✕</button>
+        </div>
+        <div class="voice-quick-actions">
+          <button id="btn-quick-screen" class="voice-action-pill" title="Compartir pantalla">
+            🖥️ Pantalla
+          </button>
+          <button id="btn-quick-cam" class="voice-action-pill" title="Cámara">
+            📷 Cámara
+          </button>
+        </div>
+      </div>
+
+      <!-- User Profile Bar -->
+      <div class="user-panel">
+        <div class="user-info" id="btn-edit-profile" title="Editar perfil">
+          <div id="my-avatar" class="avatar">G</div>
+          <div class="user-meta">
+            <div id="my-username" class="username">Gamer</div>
+            <div class="user-status">● En línea</div>
+          </div>
+        </div>
+        <div class="user-controls">
+          <button id="btn-mic" class="icon-btn" title="Silenciar micrófono">🎙️</button>
+          <button id="btn-deafen" class="icon-btn" title="Ensordecer">🎧</button>
+          <button id="btn-settings" class="icon-btn" title="Editar perfil">⚙️</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 3. Main Content Area -->
+    <main class="main-area" id="drop-zone">
+      <!-- Channel Header -->
+      <header class="main-header">
+        <div class="header-left">
+          <span id="header-icon" class="header-hash">#</span>
+          <h2 id="header-channel-name">general</h2>
+          <span id="header-channel-topic" class="header-topic"></span>
+        </div>
+        <div class="header-right">
+          <button id="btn-quick-music" class="header-btn accent-cyan" title="Reproducir música con BeatsBot">
+            🎵 Música
+          </button>
+          <button id="btn-toggle-stage" class="header-btn hidden" title="Ver transmisión / sala de voz">
+            🖥️ Ver Sala
+          </button>
+          <button id="btn-toggle-members" class="header-btn" title="Mostrar/ocultar miembros">
+            👥 Miembros
+          </button>
+        </div>
+      </header>
+
+      <!-- Voice / Screen Share Stage -->
+      <section id="voice-stage" class="voice-stage hidden">
+        <div class="stage-topbar">
+          <span id="stage-title">Sala de Voz</span>
+          <div class="stage-topbar-actions">
+            <button id="btn-unfocus-stream" class="stage-pill hidden">Ver cuadrícula</button>
+            <button id="btn-hide-stage" class="stage-pill">Minimizar al chat</button>
+          </div>
+        </div>
+        <div id="video-grid" class="video-grid"></div>
+        <div class="stage-controls">
+          <button id="stage-btn-mic" class="stage-ctrl-btn" title="Micrófono">🎙️ Micrófono</button>
+          <button id="stage-btn-cam" class="stage-ctrl-btn" title="Cámara">📷 Cámara</button>
+          <button id="stage-btn-screen" class="stage-ctrl-btn primary" title="Transmitir pantalla">🖥️ Transmitir Pantalla</button>
+          <button id="stage-btn-leave" class="stage-ctrl-btn danger" title="Salir del canal">📞 Salir</button>
+        </div>
+      </section>
+
+      <!-- Chat Messages -->
+      <section id="chat-section" class="chat-section">
+        <div id="messages-container" class="messages-container"></div>
+
+        <div id="typing-indicator" class="typing-indicator hidden"></div>
+
+        <!-- Pending Attachments Preview -->
+        <div id="pending-attachments" class="pending-attachments hidden"></div>
+
+        <!-- Upload Progress -->
+        <div id="upload-progress-bar" class="upload-progress hidden">
+          <div id="upload-progress-fill" class="upload-progress-fill"></div>
+          <span id="upload-progress-text">Subiendo... 0%</span>
+        </div>
+
+        <!-- Chat Input -->
+        <form id="chat-form" class="chat-input-wrapper">
+          <input type="file" id="file-input" multiple accept="video/*,image/*,audio/*,.pdf,.zip,.rar,.txt,.doc,.docx" hidden />
+          <button type="button" id="btn-attach" class="attach-btn" title="Subir video, imagen o archivo">+</button>
+          <input
+            type="text"
+            id="message-input"
+            placeholder="Escribe en #general · /play synthwave · /sticker gg · /help"
+            autocomplete="off"
+          />
+          <button type="button" id="btn-sticker" class="emoji-btn" title="Stickers Gaming (StickerBot)">✨</button>
+          <button type="button" id="btn-emoji" class="emoji-btn" title="Insertar emoji">😊</button>
+          <button type="submit" class="send-btn" title="Enviar">➤</button>
+        </form>
+      </section>
+
+      <!-- Drag & Drop Overlay -->
+      <div id="drag-overlay" class="drag-overlay hidden">
+        <div class="drag-box">
+          <div class="drag-icon">🎬</div>
+          <h3>Suelta tus videos o archivos aquí</h3>
+          <p>Se subirán directamente al canal actual</p>
+        </div>
+      </div>
+    </main>
+
+    <!-- 4. Members Sidebar -->
+    <aside id="members-sidebar" class="members-sidebar">
+      <div class="members-header">BOTS &amp; JUGADORES — <span id="online-count">0</span></div>
+      <div id="members-list" class="members-list"></div>
+    </aside>
+  </div>
+
+  <!-- Emoji Quick Picker -->
+  <div id="emoji-popover" class="emoji-popover hidden">
+    <span>👍</span><span>❤️</span><span>😂</span><span>🔥</span><span>🎉</span>
+    <span>👀</span><span>🎮</span><span>🎬</span><span>🚀</span><span>💯</span>
+  </div>
+
+  <!-- StickerBot Picker -->
+  <div id="sticker-popover" class="sticker-popover hidden">
+    <div class="sticker-popover-header">
+      <span>✨ StickerBot Pack</span>
+      <span class="bot-badge">BOT</span>
+    </div>
+    <div id="sticker-grid" class="sticker-grid"></div>
+  </div>
+
+  <!-- Modal: Create Server -->
+  <div id="modal-server" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h3>Crear un nuevo servidor</h3>
+      <p>Organiza tus canales de chat, videos, música y transmisiones.</p>
+      <input type="text" id="input-server-name" placeholder="Ej. Squad Arena" maxlength="40" />
+      <div class="modal-actions">
+        <button class="btn-secondary modal-close">Cancelar</button>
+        <button id="confirm-create-server" class="btn-primary">Crear</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Create Channel -->
+  <div id="modal-channel" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h3>Crear canal</h3>
+      <div class="radio-group">
+        <label><input type="radio" name="ch-type" value="text" checked /> # Canal de Texto (chat, bots y videos)</label>
+        <label><input type="radio" name="ch-type" value="voice" /> 🔊 Canal de Voz y Pantalla</label>
+      </div>
+      <input type="text" id="input-channel-name" placeholder="Nombre del canal" maxlength="40" />
+      <input type="text" id="input-channel-topic" placeholder="Descripción opcional" maxlength="100" />
+      <div class="modal-actions">
+        <button class="btn-secondary modal-close">Cancelar</button>
+        <button id="confirm-create-channel" class="btn-primary">Crear Canal</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Profile -->
+  <div id="modal-profile" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h3>Tu Perfil Gamer</h3>
+      <p>Elige tu tag y color neón.</p>
+      <input type="text" id="input-profile-name" placeholder="Tu nombre" maxlength="24" />
+      <div class="color-picker-row">
+        <label for="input-profile-color">Color del avatar:</label>
+        <input type="color" id="input-profile-color" value="#8b5cf6" />
+      </div>
+      <div class="modal-actions">
+        <button class="btn-secondary modal-close">Cancelar</button>
+        <button id="confirm-profile" class="btn-primary">Guardar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Lightbox -->
+  <div id="lightbox" class="modal-backdrop hidden">
+    <img id="lightbox-img" src="" alt="Vista previa" />
+  </div>
+
+  <script src="/socket.io/socket.io.js" onerror="window.__noSocketIO=true"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
