@@ -6,7 +6,7 @@ let useRestMode = !hasSocketIO;
 const savedProfile = JSON.parse(localStorage.getItem('mi_discord_profile') || 'null');
 const myProfile = savedProfile || {
   username: 'Gamer-' + Math.floor(100 + Math.random() * 900),
-  avatarColor: '#8b5cf6'
+  avatarColor: '#53fc18'
 };
 
 // App State
@@ -17,7 +17,8 @@ let currentVoiceChannelId = null;
 let onlineUsers = [];
 let voiceStates = {};
 let pendingFiles = [];
-let botCatalog = { tracks: [], stickers: [] };
+let replyTarget = null;
+let botCatalog = { tracks: [], emotes: [], stickers: [], gifs: [] };
 let pollTimer = null;
 let lastMessageCount = 0;
 
@@ -48,8 +49,7 @@ let currentMusicState = { playing: false, paused: false, currentTrack: null };
 // DOM Elements
 const serverListEl = document.getElementById('server-list');
 const currentServerNameEl = document.getElementById('current-server-name');
-const textChannelListEl = document.getElementById('text-channel-list');
-const voiceChannelListEl = document.getElementById('voice-channel-list');
+const channelScrollEl = document.getElementById('channel-scroll');
 const headerIconEl = document.getElementById('header-icon');
 const headerChannelNameEl = document.getElementById('header-channel-name');
 const headerChannelTopicEl = document.getElementById('header-channel-topic');
@@ -61,10 +61,12 @@ const pendingAttachmentsEl = document.getElementById('pending-attachments');
 const uploadProgressBarEl = document.getElementById('upload-progress-bar');
 const uploadProgressFillEl = document.getElementById('upload-progress-fill');
 const uploadProgressTextEl = document.getElementById('upload-progress-text');
+const botsListEl = document.getElementById('bots-list');
 const membersListEl = document.getElementById('members-list');
 const onlineCountEl = document.getElementById('online-count');
 const membersSidebarEl = document.getElementById('members-sidebar');
 const typingIndicatorEl = document.getElementById('typing-indicator');
+const replyBarEl = document.getElementById('reply-bar');
 
 // Music DOM
 const musicPanelEl = document.getElementById('music-player-panel');
@@ -115,11 +117,38 @@ async function fetchBots() {
   try {
     const res = await fetch('/api/bots');
     botCatalog = await res.json();
+    renderEmotePicker();
+    renderGifPicker();
     renderStickerPicker();
+    renderBotsSidebar();
     if (botCatalog.musicState) applyMusicState(botCatalog.musicState);
   } catch (err) {
     console.warn('Could not load bots:', err);
   }
+}
+
+function renderBotsSidebar() {
+  const bots = [
+    { username: 'WelcomeBot', role: 'Bienvenida', avatarColor: '#53fc18' },
+    { username: 'BeatsBot', role: 'Música 24/7', avatarColor: '#10b981' },
+    { username: 'StickerBot', role: 'Stickers & GIFs', avatarColor: '#f43f5e' }
+  ];
+  botsListEl.innerHTML = '';
+  bots.forEach(b => {
+    const item = document.createElement('div');
+    item.className = 'member-item';
+    item.innerHTML = `
+      <div class="member-avatar-wrap">
+        <div class="avatar" style="background:${b.avatarColor};color:#030406;width:28px;height:28px;font-size:11px;">${b.username.slice(0, 2).toUpperCase()}</div>
+        <span class="online-dot"></span>
+      </div>
+      <div style="overflow:hidden;">
+        <div class="member-name" style="color:#fff;">${b.username} <span class="bot-badge">BOT</span></div>
+        <div style="font-size:10px;color:var(--text-muted);">${b.role}</div>
+      </div>
+    `;
+    botsListEl.appendChild(item);
+  });
 }
 
 async function fetchState() {
@@ -128,7 +157,7 @@ async function fetchState() {
   if (appState.isVercel) {
     useRestMode = true;
     startRestPolling();
-    renderDefaultMembers();
+    renderMembersList([{ username: myProfile.username, avatarColor: myProfile.avatarColor }]);
   }
   if (!currentServerId && appState.servers.length > 0) {
     currentServerId = appState.servers[0].id;
@@ -136,19 +165,11 @@ async function fetchState() {
   renderServers();
   renderChannels();
   if (!currentTextChannelId) {
-    const firstText = appState.channels.find(c => c.serverId === currentServerId && c.type === 'text');
+    const firstText =
+      appState.channels.find(c => c.serverId === currentServerId && c.id === 'ch-general') ||
+      appState.channels.find(c => c.serverId === currentServerId && c.type === 'text');
     if (firstText) selectTextChannel(firstText.id);
   }
-}
-
-function renderDefaultMembers() {
-  const list = [
-    { username: 'WelcomeBot', isBot: true, avatarColor: '#00f0ff' },
-    { username: 'BeatsBot', isBot: true, avatarColor: '#10b981' },
-    { username: 'StickerBot', isBot: true, avatarColor: '#f43f5e' },
-    { username: myProfile.username, isBot: false, avatarColor: myProfile.avatarColor }
-  ];
-  renderMembersList(list);
 }
 
 function startRestPolling() {
@@ -188,67 +209,73 @@ function renderChannels() {
   currentServerNameEl.textContent = srv ? srv.name : 'NEXUS GAMING';
 
   const channels = appState.channels.filter(c => c.serverId === currentServerId);
-  const textChannels = channels.filter(c => c.type === 'text');
-  const voiceChannels = channels.filter(c => c.type === 'voice');
-
-  textChannelListEl.innerHTML = '';
-  textChannels.forEach(ch => {
-    const item = document.createElement('div');
-    item.className = 'channel-item' + (ch.id === currentTextChannelId ? ' active' : '');
-    item.innerHTML = `
-      <div class="channel-item-left">
-        <span>#</span>
-        <span class="channel-item-name">${escapeHtml(ch.name)}</span>
-      </div>
-      ${textChannels.length > 1 ? '<button class="channel-del-btn" title="Eliminar canal">✕</button>' : ''}
-    `;
-    item.onclick = (e) => {
-      if (e.target.classList.contains('channel-del-btn')) {
-        deleteChannel(ch.id);
-        return;
-      }
-      selectTextChannel(ch.id);
-    };
-    textChannelListEl.appendChild(item);
+  const categories = [];
+  channels.forEach(ch => {
+    const cat = ch.category || (ch.type === 'voice' ? '🎙️ VOZ & TRANSMISIÓN' : '💬 ZONA GAMER');
+    if (!categories.includes(cat)) categories.push(cat);
   });
 
-  voiceChannelListEl.innerHTML = '';
-  voiceChannels.forEach(ch => {
-    const item = document.createElement('div');
-    item.className = 'channel-item' + (ch.id === currentVoiceChannelId ? ' active' : '');
-    item.innerHTML = `
-      <div class="channel-item-left">
-        <span>🔊</span>
-        <span class="channel-item-name">${escapeHtml(ch.name)}</span>
-      </div>
-      ${voiceChannels.length > 1 ? '<button class="channel-del-btn" title="Eliminar canal">✕</button>' : ''}
-    `;
-    item.onclick = (e) => {
-      if (e.target.classList.contains('channel-del-btn')) {
-        deleteChannel(ch.id);
-        return;
-      }
-      joinVoiceChannel(ch.id);
-    };
-    voiceChannelListEl.appendChild(item);
+  channelScrollEl.innerHTML = '';
+  categories.forEach(catName => {
+    const catChannels = channels.filter(c => (c.category || (c.type === 'voice' ? '🎙️ VOZ & TRANSMISIÓN' : '💬 ZONA GAMER')) === catName);
+    const isVoiceCat = catChannels.some(c => c.type === 'voice');
 
-    const participants = voiceStates[ch.id] || [];
-    if (participants.length > 0) {
-      const miniList = document.createElement('div');
-      miniList.className = 'voice-participants-mini';
-      participants.forEach(p => {
-        const u = document.createElement('div');
-        u.className = 'voice-mini-user';
-        u.innerHTML = `
-          <div class="voice-mini-avatar" style="background:${p.avatarColor}">${escapeHtml(p.username.slice(0, 2).toUpperCase())}</div>
-          <span>${escapeHtml(p.username)}</span>
-          ${p.muted ? '<span title="Silenciado">🔇</span>' : ''}
-          ${p.screenSharing ? '<span class="live-badge">EN VIVO</span>' : ''}
-        `;
-        miniList.appendChild(u);
-      });
-      voiceChannelListEl.appendChild(miniList);
-    }
+    const catHeader = document.createElement('div');
+    catHeader.className = 'channel-category';
+    catHeader.innerHTML = `
+      <span>${escapeHtml(catName)}</span>
+      <button class="cat-add-btn" title="Crear canal">+</button>
+    `;
+    catHeader.querySelector('.cat-add-btn').onclick = () => openCreateChannelModal(isVoiceCat ? 'voice' : 'text', catName);
+    channelScrollEl.appendChild(catHeader);
+
+    const listEl = document.createElement('div');
+    listEl.className = 'channel-list';
+
+    catChannels.forEach(ch => {
+      const isActive = ch.type === 'text' ? ch.id === currentTextChannelId : ch.id === currentVoiceChannelId;
+      const item = document.createElement('div');
+      item.className = 'channel-item' + (isActive ? ' active' : '');
+      const icon = ch.type === 'voice' ? (ch.name.toLowerCase().includes('stream') ? '🖥️' : '🔊') : '#';
+      item.innerHTML = `
+        <div class="channel-item-left">
+          <span>${icon}</span>
+          <span class="channel-item-name">${escapeHtml(ch.name)}</span>
+        </div>
+        ${channels.length > 2 ? '<button class="channel-del-btn" title="Eliminar canal">✕</button>' : ''}
+      `;
+      item.onclick = (e) => {
+        if (e.target.classList.contains('channel-del-btn')) {
+          deleteChannel(ch.id);
+          return;
+        }
+        if (ch.type === 'text') selectTextChannel(ch.id);
+        else joinVoiceChannel(ch.id);
+      };
+      listEl.appendChild(item);
+
+      if (ch.type === 'voice') {
+        const participants = voiceStates[ch.id] || [];
+        if (participants.length > 0) {
+          const miniList = document.createElement('div');
+          miniList.className = 'voice-participants-mini';
+          participants.forEach(p => {
+            const u = document.createElement('div');
+            u.className = 'voice-mini-user';
+            u.innerHTML = `
+              <div class="voice-mini-avatar" style="background:${p.avatarColor}">${escapeHtml(p.username.slice(0, 2).toUpperCase())}</div>
+              <span>${escapeHtml(p.username)}</span>
+              ${p.muted ? '<span title="Silenciado">🔇</span>' : ''}
+              ${p.screenSharing ? '<span class="live-badge">EN VIVO</span>' : ''}
+            `;
+            miniList.appendChild(u);
+          });
+          listEl.appendChild(miniList);
+        }
+      }
+    });
+
+    channelScrollEl.appendChild(listEl);
   });
 }
 
@@ -264,7 +291,7 @@ async function selectTextChannel(channelId) {
     headerIconEl.textContent = '#';
     headerChannelNameEl.textContent = ch.name;
     headerChannelTopicEl.textContent = ch.topic || '';
-    messageInputEl.placeholder = `Escribe en #${ch.name} · /play synthwave · /sticker gg · /help`;
+    messageInputEl.placeholder = `Escribe en #${ch.name} · :kekw: :poggers: · /play synthwave · /help`;
   }
   renderChannels();
 
@@ -289,9 +316,18 @@ function renderMessages(messages) {
 }
 
 function formatRichText(text) {
-  return escapeHtml(text)
+  let html = escapeHtml(text)
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
     .replace(/`([^`]+)`/g, '<code>$1</code>');
+
+  // Render Kick-style animated emotes (:kekw:, :poggers:, etc.)
+  (botCatalog.emotes || []).forEach(em => {
+    const regex = new RegExp(em.code.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+    const badge = `<span class="kick-emote anim-${em.anim}" style="color:${em.color}" title="${em.code}">${em.emoji} ${em.label}</span>`;
+    html = html.replace(regex, badge);
+  });
+
+  return html;
 }
 
 function appendMessage(msg) {
@@ -305,6 +341,11 @@ function appendMessage(msg) {
     minute: '2-digit'
   });
 
+  let replyHtml = '';
+  if (msg.replyTo) {
+    replyHtml = `<div class="msg-reply-quote">↩️ <strong>${escapeHtml(msg.replyTo.author)}</strong>: ${escapeHtml(msg.replyTo.preview)}</div>`;
+  }
+
   let embedHtml = '';
   if (msg.embed) {
     const fieldsHtml = msg.embed.fields && msg.embed.fields.length > 0
@@ -315,11 +356,17 @@ function appendMessage(msg) {
           </div>
         `).join('') + '</div>'
       : '';
+    const actionsHtml = msg.embed.actions && msg.embed.actions.length > 0
+      ? '<div class="embed-actions">' + msg.embed.actions.map(a => `
+          <button type="button" class="embed-action-btn" data-action="${escapeHtml(a.action)}" data-arg="${escapeHtml(a.arg || '')}">${escapeHtml(a.label)}</button>
+        `).join('') + '</div>'
+      : '';
     embedHtml = `
-      <div class="msg-embed" style="border-left-color:${msg.embed.color || '#00f0ff'}">
-        ${msg.embed.title ? `<div class="embed-title" style="color:${msg.embed.color || '#00f0ff'}">${escapeHtml(msg.embed.title)}</div>` : ''}
+      <div class="msg-embed" style="border-left-color:${msg.embed.color || '#53fc18'}">
+        ${msg.embed.title ? `<div class="embed-title" style="color:${msg.embed.color || '#53fc18'}">${escapeHtml(msg.embed.title)}</div>` : ''}
         ${msg.embed.description ? `<div class="embed-desc">${formatRichText(msg.embed.description)}</div>` : ''}
         ${fieldsHtml}
+        ${actionsHtml}
       </div>
     `;
   }
@@ -330,6 +377,20 @@ function appendMessage(msg) {
       <div class="msg-sticker" style="color:${msg.sticker.color};background:${msg.sticker.bg}">
         <div class="sticker-main">${escapeHtml(msg.sticker.label)}</div>
         <div class="sticker-sub">${escapeHtml(msg.sticker.sub)}</div>
+      </div>
+    `;
+  }
+
+  let gifHtml = '';
+  if (msg.gif) {
+    gifHtml = `
+      <div class="msg-gif-card" style="--gif-color:${msg.gif.color}">
+        <span class="gif-tag-pill">GIF</span>
+        <div class="gif-card-icon">${msg.gif.icon}</div>
+        <div>
+          <div class="gif-card-title">${escapeHtml(msg.gif.title)}</div>
+          <div class="gif-card-sub">${escapeHtml(msg.gif.sub)}</div>
+        </div>
       </div>
     `;
   }
@@ -361,30 +422,54 @@ function appendMessage(msg) {
   const reactionsHtml = renderReactionsHtml(msg);
 
   el.innerHTML = `
-    <div class="msg-avatar" style="background:${msg.avatarColor || '#8b5cf6'}">${escapeHtml((msg.author || 'U').slice(0, 2).toUpperCase())}</div>
+    <div class="msg-avatar" style="background:${msg.avatarColor || '#8b5cf6'};color:${msg.avatarColor === '#53fc18' ? '#030406' : '#fff'}">${escapeHtml((msg.author || 'U').slice(0, 2).toUpperCase())}</div>
     <div class="msg-body">
       <div class="msg-header">
         <span class="msg-author">${escapeHtml(msg.author)}</span>
         ${msg.isBot ? `<span class="bot-badge">${escapeHtml(msg.botTag || 'BOT')}</span>` : ''}
         <span class="msg-time">${time}</span>
       </div>
+      ${replyHtml}
       ${msg.content ? `<div class="msg-text">${formatRichText(msg.content)}</div>` : ''}
       ${embedHtml}
       ${stickerHtml}
+      ${gifHtml}
       ${attachmentsHtml}
       <div class="msg-reactions">${reactionsHtml}</div>
     </div>
     <div class="msg-actions">
-      <button class="msg-action-btn" onclick="reactMessage('${msg.id}', '👍')" title="Me gusta">👍</button>
+      <button class="msg-action-btn" onclick="startReply('${msg.id}', '${escapeHtml(msg.author)}', '${escapeHtml((msg.content || msg.embed?.title || 'Media').slice(0, 45))}')" title="Responder">↩️</button>
       <button class="msg-action-btn" onclick="reactMessage('${msg.id}', '🔥')" title="Fuego">🔥</button>
-      <button class="msg-action-btn" onclick="reactMessage('${msg.id}', '😂')" title="Risa">😂</button>
+      <button class="msg-action-btn" onclick="reactMessage('${msg.id}', '🤣')" title="KEKW">🤣</button>
+      <button class="msg-action-btn" onclick="reactMessage('${msg.id}', '👑')" title="W">👑</button>
       <button class="msg-action-btn" onclick="deleteMessage('${msg.id}')" title="Eliminar">🗑️</button>
     </div>
   `;
 
+  // Bind interactive embed buttons
+  el.querySelectorAll('.embed-action-btn').forEach(btn => {
+    btn.onclick = () => {
+      const action = btn.dataset.action;
+      const arg = btn.dataset.arg;
+      if (action === 'music:play') controlMusic('play', arg);
+      else if (action === 'music:pause') controlMusic('pause');
+      else if (action === 'music:skip') controlMusic('skip');
+      else if (action === 'music:stop') controlMusic('stop');
+      else if (action === 'chat:send') sendMessagePayload({ content: arg, attachments: [] });
+    };
+  });
+
   messagesContainerEl.appendChild(el);
   lastMessageCount++;
 }
+
+window.startReply = (id, author, preview) => {
+  replyTarget = { id, author, preview };
+  document.getElementById('reply-author').textContent = author;
+  document.getElementById('reply-preview').textContent = preview;
+  replyBarEl.classList.remove('hidden');
+  messageInputEl.focus();
+};
 
 function renderReactionsHtml(msg) {
   if (!msg.reactions) return '';
@@ -433,8 +518,52 @@ function scrollToBottom() {
 }
 
 // ========================
-// STICKERBOT PICKER
+// EMOTES, GIFS & STICKERS
 // ========================
+function renderEmotePicker() {
+  const grid = document.getElementById('emote-grid');
+  grid.innerHTML = '';
+  (botCatalog.emotes || []).forEach(em => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'emote-pick-btn';
+    btn.innerHTML = `
+      <span style="font-size:20px;">${em.emoji}</span>
+      <span class="emote-pick-label" style="color:${em.color}">${em.label}</span>
+    `;
+    btn.onclick = () => {
+      messageInputEl.value += (messageInputEl.value ? ' ' : '') + em.code + ' ';
+      document.getElementById('emoji-popover').classList.add('hidden');
+      messageInputEl.focus();
+    };
+    grid.appendChild(btn);
+  });
+}
+
+function renderGifPicker(filter = '') {
+  const grid = document.getElementById('gif-grid');
+  grid.innerHTML = '';
+  const q = filter.trim().toLowerCase();
+  const list = (botCatalog.gifs || []).filter(g =>
+    !q || g.title.toLowerCase().includes(q) || g.tag.toLowerCase().includes(q)
+  );
+  list.forEach(g => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'gif-pick-btn';
+    btn.style.color = g.color;
+    btn.innerHTML = `
+      <div class="gif-pick-icon">${g.icon}</div>
+      <div class="gif-pick-title">${g.title}</div>
+    `;
+    btn.onclick = () => {
+      document.getElementById('gif-popover').classList.add('hidden');
+      sendMessagePayload({ content: '', gif: g, attachments: [] });
+    };
+    grid.appendChild(btn);
+  });
+}
+
 function renderStickerPicker() {
   const grid = document.getElementById('sticker-grid');
   grid.innerHTML = '';
@@ -470,29 +599,17 @@ function applyMusicState(state) {
   musicEqEl.classList.toggle('paused', state.paused);
   btnMusicToggleEl.textContent = state.paused ? '▶️' : '⏸️';
 
-  if (state.paused) {
-    pauseAudioEngine();
-  } else {
-    startAudioEngine(state.currentTrack);
-  }
+  if (state.paused) pauseAudioEngine();
+  else startAudioEngine(state.currentTrack);
 }
 
 function stopAudioEngine() {
-  if (synthTimer) {
-    clearInterval(synthTimer);
-    synthTimer = null;
-  }
-  if (externalAudio) {
-    externalAudio.pause();
-    externalAudio = null;
-  }
+  if (synthTimer) { clearInterval(synthTimer); synthTimer = null; }
+  if (externalAudio) { externalAudio.pause(); externalAudio = null; }
 }
 
 function pauseAudioEngine() {
-  if (synthTimer) {
-    clearInterval(synthTimer);
-    synthTimer = null;
-  }
+  if (synthTimer) { clearInterval(synthTimer); synthTimer = null; }
   if (externalAudio) externalAudio.pause();
 }
 
@@ -507,7 +624,6 @@ function startAudioEngine(track) {
     return;
   }
 
-  // Procedural Gaming Synth Beat Engine (Web Audio API)
   const AudioContextClass = window.AudioContext || window.webkitAudioContext;
   if (!AudioContextClass) return;
   if (!audioCtx) audioCtx = new AudioContextClass();
@@ -529,7 +645,6 @@ function startAudioEngine(track) {
     if (!audioCtx || isDeafened) return;
     const now = audioCtx.currentTime;
 
-    // Kick on even steps
     if (step % 2 === 0) {
       const kickOsc = audioCtx.createOscillator();
       const kickGain = audioCtx.createGain();
@@ -543,7 +658,6 @@ function startAudioEngine(track) {
       kickOsc.stop(now + 0.15);
     }
 
-    // Bass/Lead note
     const osc = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
     osc.type = track.style === 'lofi' ? 'triangle' : 'sawtooth';
@@ -553,7 +667,6 @@ function startAudioEngine(track) {
     osc.connect(gain).connect(audioCtx.destination);
     osc.start(now);
     osc.stop(now + (stepMs / 1000));
-
     step++;
   }, stepMs);
 }
@@ -563,12 +676,7 @@ async function controlMusic(action, track) {
     const res = await fetch('/api/music/control', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action,
-        track,
-        channelId: currentTextChannelId,
-        username: myProfile.username
-      })
+      body: JSON.stringify({ action, track, channelId: currentTextChannelId, username: myProfile.username })
     });
     if (res.ok) {
       const data = await res.json();
@@ -586,9 +694,7 @@ async function controlMusic(action, track) {
 // FILE UPLOADS & SEND
 // ========================
 function addPendingFiles(fileList) {
-  for (const file of fileList) {
-    pendingFiles.push(file);
-  }
+  for (const file of fileList) pendingFiles.push(file);
   renderPendingFiles();
 }
 
@@ -621,7 +727,6 @@ function uploadFilesWithProgress(files) {
   return new Promise((resolve, reject) => {
     const formData = new FormData();
     files.forEach(f => formData.append('files', f));
-
     const xhr = new XMLHttpRequest();
     xhr.open('POST', '/api/upload');
 
@@ -637,23 +742,31 @@ function uploadFilesWithProgress(files) {
     xhr.onload = () => {
       uploadProgressBarEl.classList.add('hidden');
       uploadProgressFillEl.style.width = '0%';
-      if (xhr.status >= 200 && xhr.status < 300) {
-        resolve(JSON.parse(xhr.responseText).attachments);
-      } else {
-        reject(new Error('Error al subir archivo (límite 4.5MB en Vercel, 500MB local)'));
-      }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(JSON.parse(xhr.responseText).attachments);
+      else reject(new Error('Error al subir archivo (límite 4.5MB en Vercel, 500MB local)'));
     };
 
     xhr.onerror = () => {
       uploadProgressBarEl.classList.add('hidden');
       reject(new Error('Error de red al subir archivo'));
     };
-
     xhr.send(formData);
   });
 }
 
-async function sendMessagePayload({ content, sticker, attachments }) {
+async function sendMessagePayload({ content, sticker, gif, attachments }) {
+  const payload = {
+    channelId: currentTextChannelId,
+    content: content || '',
+    sticker: sticker || null,
+    gif: gif || null,
+    replyTo: replyTarget,
+    attachments: attachments || []
+  };
+
+  replyTarget = null;
+  replyBarEl.classList.add('hidden');
+
   if (useRestMode || !socket || !socket.connected) {
     const res = await fetch(`/api/channels/${currentTextChannelId}/messages`, {
       method: 'POST',
@@ -661,9 +774,7 @@ async function sendMessagePayload({ content, sticker, attachments }) {
       body: JSON.stringify({
         author: myProfile.username,
         avatarColor: myProfile.avatarColor,
-        content,
-        sticker,
-        attachments
+        ...payload
       })
     });
     if (res.ok) {
@@ -674,12 +785,7 @@ async function sendMessagePayload({ content, sticker, attachments }) {
       scrollToBottom();
     }
   } else {
-    socket.emit('chat:message', {
-      channelId: currentTextChannelId,
-      content,
-      sticker,
-      attachments
-    });
+    socket.emit('chat:message', payload);
   }
 }
 
@@ -700,7 +806,7 @@ chatFormEl.addEventListener('submit', async (e) => {
     }
   }
 
-  await sendMessagePayload({ content, sticker: null, attachments });
+  await sendMessagePayload({ content, attachments });
   messageInputEl.value = '';
   if (socket && socket.connected) {
     socket.emit('chat:typing', { channelId: currentTextChannelId, isTyping: false });
@@ -718,17 +824,12 @@ async function joinVoiceChannel(channelId) {
     voiceStageEl.classList.remove('hidden');
     return;
   }
-  if (currentVoiceChannelId) {
-    leaveVoiceChannel();
-  }
+  if (currentVoiceChannelId) leaveVoiceChannel();
 
   try {
     localAudioStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-    if (isMuted) {
-      localAudioStream.getAudioTracks().forEach(t => (t.enabled = false));
-    }
+    if (isMuted) localAudioStream.getAudioTracks().forEach(t => (t.enabled = false));
   } catch (err) {
-    console.warn('Sin acceso al micrófono:', err);
     localAudioStream = null;
   }
 
@@ -748,23 +849,18 @@ async function joinVoiceChannel(channelId) {
 
 function leaveVoiceChannel() {
   if (!currentVoiceChannelId) return;
-
   stopScreenShare(false);
   stopCamera(false);
   if (localAudioStream) {
     localAudioStream.getTracks().forEach(t => t.stop());
     localAudioStream = null;
   }
-
-  for (const [, peerObj] of peers.entries()) {
-    peerObj.pc.close();
-  }
+  for (const [, peerObj] of peers.entries()) peerObj.pc.close();
   peers.clear();
 
   if (socket) socket.emit('voice:leave');
   currentVoiceChannelId = null;
   focusedPeerId = null;
-
   voiceStatusPanelEl.classList.add('hidden');
   voiceStageEl.classList.add('hidden');
   btnToggleStageEl.classList.add('hidden');
@@ -774,9 +870,8 @@ function leaveVoiceChannel() {
 
 function createPeerConnection(peerId, peerUser) {
   if (peers.has(peerId)) return peers.get(peerId);
-
   const pc = new RTCPeerConnection(rtcConfig);
-  const peerObj = { pc, user: peerUser || { id: peerId, username: 'Gamer', avatarColor: '#8b5cf6' }, streams: [] };
+  const peerObj = { pc, user: peerUser || { id: peerId, username: 'Gamer', avatarColor: '#53fc18' }, streams: [] };
   peers.set(peerId, peerObj);
 
   if (localAudioStream) localAudioStream.getTracks().forEach(t => pc.addTrack(t, localAudioStream));
@@ -784,9 +879,7 @@ function createPeerConnection(peerId, peerUser) {
   if (localScreenStream) localScreenStream.getTracks().forEach(t => pc.addTrack(t, localScreenStream));
 
   pc.onicecandidate = (e) => {
-    if (e.candidate && socket) {
-      socket.emit('webrtc:ice-candidate', { targetId: peerId, candidate: e.candidate });
-    }
+    if (e.candidate && socket) socket.emit('webrtc:ice-candidate', { targetId: peerId, candidate: e.candidate });
   };
 
   pc.ontrack = (e) => {
@@ -803,7 +896,6 @@ function createPeerConnection(peerId, peerUser) {
     e.track.onended = () => renderVideoGrid();
     renderVideoGrid();
   };
-
   return peerObj;
 }
 
@@ -814,9 +906,7 @@ async function renegotiateAllPeers() {
       const offer = await peerObj.pc.createOffer();
       await peerObj.pc.setLocalDescription(offer);
       socket.emit('webrtc:offer', { targetId: peerId, offer });
-    } catch (err) {
-      console.error('Error renegotiating with', peerId, err);
-    }
+    } catch (err) {}
   }
 }
 
@@ -827,33 +917,20 @@ async function toggleScreenShare() {
     else return alert('Crea o entra a un canal de voz primero.');
   }
   if (!currentVoiceChannelId) return;
-
-  if (isScreenSharing) {
-    stopScreenShare(true);
-    return;
-  }
+  if (isScreenSharing) { stopScreenShare(true); return; }
 
   try {
-    localScreenStream = await navigator.mediaDevices.getDisplayMedia({
-      video: { frameRate: 60 },
-      audio: true
-    });
+    localScreenStream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 60 }, audio: true });
     isScreenSharing = true;
-
-    const videoTrack = localScreenStream.getVideoTracks()[0];
-    videoTrack.onended = () => stopScreenShare(true);
-
+    localScreenStream.getVideoTracks()[0].onended = () => stopScreenShare(true);
     for (const [, peerObj] of peers.entries()) {
       localScreenStream.getTracks().forEach(t => peerObj.pc.addTrack(t, localScreenStream));
     }
     await renegotiateAllPeers();
-
     if (socket) socket.emit('voice:state', { screenSharing: true });
     updateVoiceControlButtons();
     renderVideoGrid();
-  } catch (err) {
-    console.warn('Compartir pantalla cancelado:', err);
-  }
+  } catch (err) {}
 }
 
 function stopScreenShare(notify = true) {
@@ -861,9 +938,7 @@ function stopScreenShare(notify = true) {
   const tracks = localScreenStream.getTracks();
   for (const [, peerObj] of peers.entries()) {
     peerObj.pc.getSenders().forEach(sender => {
-      if (sender.track && tracks.includes(sender.track)) {
-        peerObj.pc.removeTrack(sender);
-      }
+      if (sender.track && tracks.includes(sender.track)) peerObj.pc.removeTrack(sender);
     });
   }
   tracks.forEach(t => t.stop());
@@ -879,11 +954,7 @@ function stopScreenShare(notify = true) {
 
 async function toggleCamera() {
   if (!currentVoiceChannelId) return;
-  if (isCameraOn) {
-    stopCamera(true);
-    return;
-  }
-
+  if (isCameraOn) { stopCamera(true); return; }
   try {
     localCameraStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
     isCameraOn = true;
@@ -904,9 +975,7 @@ function stopCamera(notify = true) {
   const tracks = localCameraStream.getTracks();
   for (const [, peerObj] of peers.entries()) {
     peerObj.pc.getSenders().forEach(sender => {
-      if (sender.track && tracks.includes(sender.track)) {
-        peerObj.pc.removeTrack(sender);
-      }
+      if (sender.track && tracks.includes(sender.track)) peerObj.pc.removeTrack(sender);
     });
   }
   tracks.forEach(t => t.stop());
@@ -922,18 +991,14 @@ function stopCamera(notify = true) {
 
 function toggleMic() {
   isMuted = !isMuted;
-  if (localAudioStream) {
-    localAudioStream.getAudioTracks().forEach(t => (t.enabled = !isMuted));
-  }
+  if (localAudioStream) localAudioStream.getAudioTracks().forEach(t => (t.enabled = !isMuted));
   if (socket) socket.emit('voice:state', { muted: isMuted });
   updateVoiceControlButtons();
 }
 
 function toggleDeafen() {
   isDeafened = !isDeafened;
-  document.querySelectorAll('.remote-media').forEach(el => {
-    el.muted = isDeafened;
-  });
+  document.querySelectorAll('.remote-media').forEach(el => (el.muted = isDeafened));
   if (isDeafened) pauseAudioEngine();
   else if (currentMusicState.playing && !currentMusicState.paused) startAudioEngine(currentMusicState.currentTrack);
   if (socket) socket.emit('voice:state', { deafened: isDeafened });
@@ -953,28 +1018,18 @@ function updateVoiceControlButtons() {
 function renderVideoGrid() {
   videoGridEl.innerHTML = '';
   if (!currentVoiceChannelId) return;
-
   videoGridEl.classList.toggle('focused-mode', Boolean(focusedPeerId));
   btnUnfocusStreamEl.classList.toggle('hidden', !focusedPeerId);
 
-  if (localScreenStream) {
-    createTile('local-screen', `${myProfile.username} (Tu pantalla)`, myProfile.avatarColor, localScreenStream, true);
-  }
-  if (localCameraStream) {
-    createTile('local-cam', `${myProfile.username} (Tu cámara)`, myProfile.avatarColor, localCameraStream, true);
-  }
-  if (!localScreenStream && !localCameraStream) {
-    createTile('local-audio', `${myProfile.username} (Tú)`, myProfile.avatarColor, null, true);
-  }
+  if (localScreenStream) createTile('local-screen', `${myProfile.username} (Tu pantalla)`, myProfile.avatarColor, localScreenStream, true);
+  if (localCameraStream) createTile('local-cam', `${myProfile.username} (Tu cámara)`, myProfile.avatarColor, localCameraStream, true);
+  if (!localScreenStream && !localCameraStream) createTile('local-audio', `${myProfile.username} (Tú)`, myProfile.avatarColor, null, true);
 
   for (const [peerId, peerObj] of peers.entries()) {
     const videoStreams = peerObj.streams.filter(s => s.getVideoTracks().some(t => t.readyState === 'live'));
     const audioStreams = peerObj.streams.filter(s => s.getVideoTracks().length === 0 && s.getAudioTracks().length > 0);
-
     if (videoStreams.length > 0) {
-      videoStreams.forEach((stream, idx) => {
-        createTile(`${peerId}-${idx}`, peerObj.user.username, peerObj.user.avatarColor, stream, false);
-      });
+      videoStreams.forEach((stream, idx) => createTile(`${peerId}-${idx}`, peerObj.user.username, peerObj.user.avatarColor, stream, false));
     } else {
       createTile(peerId, peerObj.user.username, peerObj.user.avatarColor, audioStreams[0] || null, false);
     }
@@ -984,9 +1039,7 @@ function renderVideoGrid() {
 function createTile(tileId, label, color, stream, isLocal) {
   const tile = document.createElement('div');
   tile.className = 'video-tile' + (focusedPeerId === tileId ? ' focused' : '');
-  if (focusedPeerId && focusedPeerId !== tileId) {
-    tile.style.display = 'none';
-  }
+  if (focusedPeerId && focusedPeerId !== tileId) tile.style.display = 'none';
 
   const hasVideo = stream && stream.getVideoTracks().some(t => t.readyState === 'live');
   if (hasVideo) {
@@ -995,19 +1048,13 @@ function createTile(tileId, label, color, stream, isLocal) {
     video.playsInline = true;
     video.srcObject = stream;
     if (isLocal) video.muted = true;
-    else {
-      video.className = 'remote-media';
-      video.muted = isDeafened;
-    }
+    else { video.className = 'remote-media'; video.muted = isDeafened; }
     tile.appendChild(video);
 
     const fsBtn = document.createElement('button');
     fsBtn.className = 'tile-fullscreen-btn';
     fsBtn.textContent = '⛶ Pantalla completa';
-    fsBtn.onclick = (e) => {
-      e.stopPropagation();
-      if (video.requestFullscreen) video.requestFullscreen();
-    };
+    fsBtn.onclick = (e) => { e.stopPropagation(); if (video.requestFullscreen) video.requestFullscreen(); };
     tile.appendChild(fsBtn);
   } else {
     if (stream && !isLocal) {
@@ -1020,7 +1067,7 @@ function createTile(tileId, label, color, stream, isLocal) {
     }
     const avatar = document.createElement('div');
     avatar.className = 'tile-avatar-fallback';
-    avatar.style.background = color || '#8b5cf6';
+    avatar.style.background = color || '#53fc18';
     avatar.textContent = label.slice(0, 2).toUpperCase();
     tile.appendChild(avatar);
   }
@@ -1034,7 +1081,6 @@ function createTile(tileId, label, color, stream, isLocal) {
     focusedPeerId = focusedPeerId === tileId ? null : tileId;
     renderVideoGrid();
   };
-
   videoGridEl.appendChild(tile);
 }
 
@@ -1042,10 +1088,11 @@ function createTile(tileId, label, color, stream, isLocal) {
 // SOCKET EVENTS
 // ========================
 function renderMembersList(users) {
-  onlineUsers = users;
-  onlineCountEl.textContent = users.length;
+  const humanUsers = users.filter(u => !u.isBot);
+  onlineUsers = humanUsers;
+  onlineCountEl.textContent = humanUsers.length;
   membersListEl.innerHTML = '';
-  users.forEach(u => {
+  humanUsers.forEach(u => {
     const item = document.createElement('div');
     item.className = 'member-item';
     item.innerHTML = `
@@ -1054,7 +1101,6 @@ function renderMembersList(users) {
         <span class="online-dot"></span>
       </div>
       <span class="member-name">${escapeHtml(u.username)}</span>
-      ${u.isBot ? '<span class="bot-badge">BOT</span>' : ''}
       ${u.screenSharing ? '<span class="live-badge">LIVE</span>' : ''}
     `;
     membersListEl.appendChild(item);
@@ -1062,62 +1108,35 @@ function renderMembersList(users) {
 }
 
 if (socket) {
-  socket.on('state:updated', (newState) => {
-    appState = newState;
-    renderServers();
-    renderChannels();
-  });
-
+  socket.on('state:updated', (newState) => { appState = newState; renderServers(); renderChannels(); });
   socket.on('users:online', renderMembersList);
-
   socket.on('music:state', applyMusicState);
-
   socket.on('chat:message', (msg) => {
-    if (msg.channelId === currentTextChannelId) {
-      appendMessage(msg);
-      scrollToBottom();
-    }
+    if (msg.channelId === currentTextChannelId) { appendMessage(msg); scrollToBottom(); }
   });
-
   socket.on('chat:deleted', ({ channelId, messageId }) => {
     if (channelId === currentTextChannelId) {
       const el = messagesContainerEl.querySelector(`[data-id="${messageId}"]`);
       if (el) el.remove();
     }
   });
-
   socket.on('chat:updated', (updatedMsg) => {
     if (updatedMsg.channelId === currentTextChannelId) {
       const el = messagesContainerEl.querySelector(`[data-id="${updatedMsg.id}"]`);
-      if (el) {
-        el.querySelector('.msg-reactions').innerHTML = renderReactionsHtml(updatedMsg);
-      }
+      if (el) el.querySelector('.msg-reactions').innerHTML = renderReactionsHtml(updatedMsg);
     }
   });
-
   socket.on('chat:typing', ({ channelId, username, isTyping }) => {
     if (channelId !== currentTextChannelId) return;
-    if (isTyping) {
-      typingIndicatorEl.textContent = `${username} está escribiendo...`;
-      typingIndicatorEl.classList.remove('hidden');
-    } else {
-      typingIndicatorEl.classList.add('hidden');
-    }
+    if (isTyping) { typingIndicatorEl.textContent = `${username} está escribiendo...`; typingIndicatorEl.classList.remove('hidden'); }
+    else typingIndicatorEl.classList.add('hidden');
   });
-
-  socket.on('voice:all-states', (states) => {
-    voiceStates = states;
-    renderChannels();
-  });
-
+  socket.on('voice:all-states', (states) => { voiceStates = states; renderChannels(); });
   socket.on('voice:participants', ({ voiceChannelId, participants }) => {
     voiceStates[voiceChannelId] = participants;
-    participants.forEach(p => {
-      if (peers.has(p.id)) peers.get(p.id).user = p;
-    });
+    participants.forEach(p => { if (peers.has(p.id)) peers.get(p.id).user = p; });
     renderChannels();
   });
-
   socket.on('voice:peers', async ({ peers: existingPeers }) => {
     for (const peerUser of existingPeers) {
       const peerObj = createPeerConnection(peerUser.id, peerUser);
@@ -1127,16 +1146,10 @@ if (socket) {
     }
     renderVideoGrid();
   });
-
   socket.on('voice:peer-left', ({ peerId }) => {
     const peerObj = peers.get(peerId);
-    if (peerObj) {
-      peerObj.pc.close();
-      peers.delete(peerId);
-      renderVideoGrid();
-    }
+    if (peerObj) { peerObj.pc.close(); peers.delete(peerId); renderVideoGrid(); }
   });
-
   socket.on('webrtc:offer', async ({ fromId, fromUser, offer }) => {
     const peerObj = createPeerConnection(fromId, fromUser);
     await peerObj.pc.setRemoteDescription(new RTCSessionDescription(offer));
@@ -1144,29 +1157,29 @@ if (socket) {
     await peerObj.pc.setLocalDescription(answer);
     socket.emit('webrtc:answer', { targetId: fromId, answer });
   });
-
   socket.on('webrtc:answer', async ({ fromId, answer }) => {
     const peerObj = peers.get(fromId);
-    if (peerObj) {
-      await peerObj.pc.setRemoteDescription(new RTCSessionDescription(answer));
-    }
+    if (peerObj) await peerObj.pc.setRemoteDescription(new RTCSessionDescription(answer));
   });
-
   socket.on('webrtc:ice-candidate', async ({ fromId, candidate }) => {
     const peerObj = peers.get(fromId);
-    if (peerObj && candidate) {
-      try {
-        await peerObj.pc.addIceCandidate(new RTCIceCandidate(candidate));
-      } catch (err) {
-        console.error('ICE error:', err);
-      }
-    }
+    if (peerObj && candidate) { try { await peerObj.pc.addIceCandidate(new RTCIceCandidate(candidate)); } catch (err) {} }
   });
 }
 
 // ========================
 // UI EVENTS & MODALS
 // ========================
+let pendingChannelCategory = '💬 ZONA GAMER';
+
+function openCreateChannelModal(type, category) {
+  pendingChannelCategory = category;
+  document.querySelector(`input[name="ch-type"][value="${type}"]`).checked = true;
+  document.getElementById('input-channel-name').value = '';
+  document.getElementById('input-channel-topic').value = '';
+  document.getElementById('modal-channel').classList.remove('hidden');
+}
+
 function bindEvents() {
   document.getElementById('btn-attach').onclick = () => fileInputEl.click();
   fileInputEl.onchange = () => {
@@ -1174,37 +1187,25 @@ function bindEvents() {
     fileInputEl.value = '';
   };
 
+  document.getElementById('btn-cancel-reply').onclick = () => {
+    replyTarget = null;
+    replyBarEl.classList.add('hidden');
+  };
+
   const dropZone = document.getElementById('drop-zone');
   const dragOverlay = document.getElementById('drag-overlay');
   let dragCounter = 0;
 
-  dropZone.addEventListener('dragenter', (e) => {
-    e.preventDefault();
-    dragCounter++;
-    dragOverlay.classList.remove('hidden');
-  });
-  dropZone.addEventListener('dragleave', (e) => {
-    e.preventDefault();
-    dragCounter--;
-    if (dragCounter <= 0) {
-      dragCounter = 0;
-      dragOverlay.classList.add('hidden');
-    }
-  });
+  dropZone.addEventListener('dragenter', (e) => { e.preventDefault(); dragCounter++; dragOverlay.classList.remove('hidden'); });
+  dropZone.addEventListener('dragleave', (e) => { e.preventDefault(); dragCounter--; if (dragCounter <= 0) { dragCounter = 0; dragOverlay.classList.add('hidden'); } });
   dropZone.addEventListener('dragover', (e) => e.preventDefault());
   dropZone.addEventListener('drop', (e) => {
-    e.preventDefault();
-    dragCounter = 0;
-    dragOverlay.classList.add('hidden');
-    if (e.dataTransfer.files.length > 0) {
-      addPendingFiles(e.dataTransfer.files);
-    }
+    e.preventDefault(); dragCounter = 0; dragOverlay.classList.add('hidden');
+    if (e.dataTransfer.files.length > 0) addPendingFiles(e.dataTransfer.files);
   });
 
   messageInputEl.addEventListener('paste', (e) => {
-    if (e.clipboardData && e.clipboardData.files.length > 0) {
-      addPendingFiles(e.clipboardData.files);
-    }
+    if (e.clipboardData && e.clipboardData.files.length > 0) addPendingFiles(e.clipboardData.files);
   });
 
   let typingTimeout;
@@ -1219,23 +1220,32 @@ function bindEvents() {
 
   // Popovers
   const emojiPopover = document.getElementById('emoji-popover');
+  const gifPopover = document.getElementById('gif-popover');
   const stickerPopover = document.getElementById('sticker-popover');
 
-  document.getElementById('btn-emoji').onclick = () => {
+  const closeAllPopovers = () => {
+    emojiPopover.classList.add('hidden');
+    gifPopover.classList.add('hidden');
     stickerPopover.classList.add('hidden');
-    emojiPopover.classList.toggle('hidden');
+  };
+
+  document.getElementById('btn-emoji').onclick = () => {
+    const wasHidden = emojiPopover.classList.contains('hidden');
+    closeAllPopovers();
+    if (wasHidden) emojiPopover.classList.remove('hidden');
+  };
+  document.getElementById('btn-gif').onclick = () => {
+    const wasHidden = gifPopover.classList.contains('hidden');
+    closeAllPopovers();
+    if (wasHidden) gifPopover.classList.remove('hidden');
   };
   document.getElementById('btn-sticker').onclick = () => {
-    emojiPopover.classList.add('hidden');
-    stickerPopover.classList.toggle('hidden');
+    const wasHidden = stickerPopover.classList.contains('hidden');
+    closeAllPopovers();
+    if (wasHidden) stickerPopover.classList.remove('hidden');
   };
-  emojiPopover.querySelectorAll('span').forEach(sp => {
-    sp.onclick = () => {
-      messageInputEl.value += sp.textContent;
-      emojiPopover.classList.add('hidden');
-      messageInputEl.focus();
-    };
-  });
+
+  document.getElementById('gif-search').oninput = (e) => renderGifPicker(e.target.value);
 
   // Music controls
   document.getElementById('btn-quick-music').onclick = () => {
@@ -1246,9 +1256,7 @@ function bindEvents() {
   document.getElementById('btn-music-skip').onclick = () => controlMusic('skip');
   document.getElementById('btn-music-stop').onclick = () => controlMusic('stop');
 
-  document.getElementById('btn-toggle-members').onclick = () => {
-    membersSidebarEl.classList.toggle('hidden');
-  };
+  document.getElementById('btn-toggle-members').onclick = () => membersSidebarEl.classList.toggle('hidden');
 
   // Voice buttons
   document.getElementById('btn-mic').onclick = toggleMic;
@@ -1263,10 +1271,7 @@ function bindEvents() {
 
   document.getElementById('btn-hide-stage').onclick = () => voiceStageEl.classList.add('hidden');
   btnToggleStageEl.onclick = () => voiceStageEl.classList.toggle('hidden');
-  btnUnfocusStreamEl.onclick = () => {
-    focusedPeerId = null;
-    renderVideoGrid();
-  };
+  btnUnfocusStreamEl.onclick = () => { focusedPeerId = null; renderVideoGrid(); };
 
   // Modals
   document.querySelectorAll('.modal-close').forEach(btn => {
@@ -1296,15 +1301,6 @@ function bindEvents() {
     if (firstText) selectTextChannel(firstText.id);
   };
 
-  document.querySelectorAll('.cat-add-btn').forEach(btn => {
-    btn.onclick = () => {
-      const type = btn.dataset.type;
-      document.querySelector(`input[name="ch-type"][value="${type}"]`).checked = true;
-      document.getElementById('input-channel-name').value = '';
-      document.getElementById('input-channel-topic').value = '';
-      document.getElementById('modal-channel').classList.remove('hidden');
-    };
-  });
   document.getElementById('confirm-create-channel').onclick = async () => {
     const name = document.getElementById('input-channel-name').value.trim();
     const topic = document.getElementById('input-channel-topic').value.trim();
@@ -1313,7 +1309,7 @@ function bindEvents() {
     const res = await fetch('/api/channels', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ serverId: currentServerId, name, type, topic })
+      body: JSON.stringify({ serverId: currentServerId, name, type, topic, category: pendingChannelCategory })
     });
     const ch = await res.json();
     document.getElementById('modal-channel').classList.add('hidden');

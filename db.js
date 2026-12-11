@@ -20,43 +20,110 @@ const defaultData = () => {
         id: serverId,
         name: 'NEXUS GAMING',
         icon: 'NX',
-        color: '#8b5cf6'
+        color: '#53fc18'
       }
     ],
     channels: [
-      { id: 'ch-general', serverId, name: 'general', type: 'text', topic: 'Lobby principal · Comandos: /play, /sticker, /welcome, /help' },
-      { id: 'ch-videos', serverId, name: 'clips-y-jugadas', type: 'text', topic: 'Sube tus mejores clips, videos y jugadas' },
-      { id: 'ch-music', serverId, name: 'musica-y-bots', type: 'text', topic: 'Pide música con /play o manda stickers con /sticker' },
-      { id: 'vc-main', serverId, name: 'Squad Voice', type: 'voice', topic: 'Voz, cámara y transmisión de pantalla' },
-      { id: 'vc-stream', serverId, name: 'Stream Arena', type: 'voice', topic: 'Comparte tu pantalla en vivo a 60 FPS' }
+      { id: 'ch-bienvenida', serverId, name: 'bienvenida', category: '📌 BIENVENIDA & INFO', type: 'text', topic: 'WelcomeBot recibe a los nuevos jugadores del squad' },
+      { id: 'ch-reglas', serverId, name: 'reglas-y-rangos', category: '📌 BIENVENIDA & INFO', type: 'text', topic: 'Normas del servidor y roles gamer' },
+      { id: 'ch-general', serverId, name: 'general', category: '💬 ZONA GAMER', type: 'text', topic: 'Chat principal · Emotes Kick (:kekw:, :poggers:), GIFs y Stickers' },
+      { id: 'ch-videos', serverId, name: 'clips-y-jugadas', category: '💬 ZONA GAMER', type: 'text', topic: 'Sube tus mejores clips, videos y jugadas' },
+      { id: 'ch-memes', serverId, name: 'setup-y-memes', category: '💬 ZONA GAMER', type: 'text', topic: 'Comparte tu setup, GIFs y memes' },
+      { id: 'ch-music', serverId, name: 'comandos-musica', category: '🤖 BOTS & MÚSICA', type: 'text', topic: 'BeatsBot & StickerBot · Usa /play, /music, /sticker, /help' },
+      { id: 'vc-main', serverId, name: 'Squad Lobby', category: '🎙️ VOZ & TRANSMISIÓN', type: 'voice', topic: 'Voz y cámara para el squad' },
+      { id: 'vc-stream', serverId, name: 'Stream Arena (60 FPS)', category: '🎙️ VOZ & TRANSMISIÓN', type: 'voice', topic: 'Transmite tu pantalla en vivo a 60 FPS' },
+      { id: 'vc-ranked', serverId, name: 'Ranked Duo / Trio', category: '🎙️ VOZ & TRANSMISIÓN', type: 'voice', topic: 'Sala privada para rankeds' },
+      { id: 'vc-chill', serverId, name: 'Sala Chill & Música', category: '🎙️ VOZ & TRANSMISIÓN', type: 'voice', topic: 'Escucha BeatsBot con tus panas' }
     ],
     messages: {
+      'ch-bienvenida': [
+        {
+          id: uuidv4(),
+          channelId: 'ch-bienvenida',
+          author: 'WelcomeBot',
+          isBot: true,
+          botTag: 'BOT',
+          avatarColor: '#53fc18',
+          content: '',
+          embed: {
+            title: '⚡ BIENVENIDO A NEXUS GAMING',
+            description: 'Servidor oficial estilo Discord + Kick. Aquí tienes bots activos, emotes animados, GIFs gaming, subida de videos y transmisión de pantalla.',
+            color: '#53fc18',
+            actions: [
+              { label: '🎵 Activar BeatsBot', action: 'music:play', arg: 'synthwave' },
+              { label: '🏆 Mandar :gg:', action: 'chat:send', arg: ':gg: :hype:' }
+            ],
+            fields: [
+              { name: '🟢 Emotes Estilo Kick', value: 'Usa `:kekw:` `:poggers:` `:catjam:` `:gigachad:` `:sheesh:`' },
+              { name: '🎬 GIFs & Stickers', value: 'Usa los botones **GIF** y **✨** en la barra de chat' },
+              { name: '🖥️ Transmisión en Vivo', value: 'Entra a **Stream Arena (60 FPS)** para compartir pantalla' }
+            ]
+          },
+          attachments: [],
+          reactions: { '🔥': ['NEXUS'], '👑': ['WelcomeBot'] },
+          createdAt: new Date().toISOString()
+        }
+      ],
+      'ch-reglas': [
+        {
+          id: uuidv4(),
+          channelId: 'ch-reglas',
+          author: 'WelcomeBot',
+          isBot: true,
+          botTag: 'BOT',
+          avatarColor: '#53fc18',
+          content: '',
+          embed: {
+            title: '📜 REGLAS DEL SQUAD',
+            description: '1. Respeto en el chat y salas de voz.\n2. Sube tus mejores clips en `#clips-y-jugadas`.\n3. Pide música en `#comandos-musica` con `/play`.\n4. ¡Disfruta y tira `:gg:`!',
+            color: '#00f0ff'
+          },
+          attachments: [],
+          reactions: {},
+          createdAt: new Date().toISOString()
+        }
+      ],
       'ch-general': [
         {
           id: uuidv4(),
           channelId: 'ch-general',
-          author: 'WelcomeBot',
+          author: 'BeatsBot',
           isBot: true,
           botTag: 'BOT',
-          avatarColor: '#00f0ff',
-          content: '',
-          embed: {
-            title: '⚡ BIENVENIDO A NEXUS GAMING',
-            description: 'Tu propio Discord oscuro con temática gaming, bots integrados, subida de videos y transmisión de pantalla.',
-            color: '#00f0ff',
-            fields: [
-              { name: '🎵 BeatsBot', value: 'Usa `/play synthwave`, `/play lofi` o pega una URL de audio.' },
-              { name: '✨ StickerBot', value: 'Pulsa el botón ✨ o escribe `/sticker gg` para enviar stickers.' },
-              { name: '🖥️ Stream', value: 'Entra a **Stream Arena** para compartir tu pantalla.' }
-            ]
-          },
+          avatarColor: '#10b981',
+          content: '¡Qué pasa squad! :hype: :letsgo: Usa el botón **GIF**, **😎 Emotes** o **✨ Stickers** abajo para probar lo nuevo.',
           attachments: [],
-          reactions: { '🔥': ['NEXUS'] },
+          reactions: { '🔥': ['BeatsBot'] },
           createdAt: new Date().toISOString()
         }
       ],
       'ch-videos': [],
-      'ch-music': []
+      'ch-memes': [],
+      'ch-music': [
+        {
+          id: uuidv4(),
+          channelId: 'ch-music',
+          author: 'BeatsBot',
+          isBot: true,
+          botTag: 'BOT',
+          avatarColor: '#53fc18',
+          content: '',
+          embed: {
+            title: '🎵 BEATSBOT — ESTACIÓN DE MÚSICA GAMER',
+            description: 'Elige un beat para poner ambiente en el servidor o escribe `/play <URL>` con cualquier audio MP3:',
+            color: '#53fc18',
+            actions: [
+              { label: '▶ Synthwave', action: 'music:play', arg: 'synthwave' },
+              { label: '▶ Phonk Drift', action: 'music:play', arg: 'phonk' },
+              { label: '▶ Cyberpunk', action: 'music:play', arg: 'cyberpunk' },
+              { label: '▶ Lo-Fi Chill', action: 'music:play', arg: 'lofi' }
+            ]
+          },
+          attachments: [],
+          reactions: {},
+          createdAt: new Date().toISOString()
+        }
+      ]
     }
   };
 };
@@ -103,17 +170,17 @@ module.exports = {
     const icon = words.length > 1
       ? (words[0][0] + words[1][0]).toUpperCase()
       : name.trim().slice(0, 2).toUpperCase();
-    const server = { id, name: name.trim(), icon, color: color || '#8b5cf6' };
+    const server = { id, name: name.trim(), icon, color: color || '#53fc18' };
     state.servers.push(server);
 
-    const textCh = { id: 'ch-' + uuidv4().slice(0, 8), serverId: id, name: 'general', type: 'text', topic: 'Lobby principal' };
-    const voiceCh = { id: 'vc-' + uuidv4().slice(0, 8), serverId: id, name: 'Squad Voice', type: 'voice', topic: 'Voz y pantalla' };
+    const textCh = { id: 'ch-' + uuidv4().slice(0, 8), serverId: id, name: 'general', category: '💬 ZONA GAMER', type: 'text', topic: 'Lobby principal' };
+    const voiceCh = { id: 'vc-' + uuidv4().slice(0, 8), serverId: id, name: 'Stream Arena', category: '🎙️ VOZ & TRANSMISIÓN', type: 'voice', topic: 'Voz y pantalla' };
     state.channels.push(textCh, voiceCh);
     state.messages[textCh.id] = [];
     save();
     return { server, channels: [textCh, voiceCh] };
   },
-  createChannel({ serverId, name, type, topic }) {
+  createChannel({ serverId, name, type, topic, category }) {
     const prefix = type === 'voice' ? 'vc-' : 'ch-';
     const cleanName = type === 'voice'
       ? name.trim()
@@ -122,6 +189,7 @@ module.exports = {
       id: prefix + uuidv4().slice(0, 8),
       serverId,
       name: cleanName || 'nuevo-canal',
+      category: category || (type === 'voice' ? '🎙️ VOZ & TRANSMISIÓN' : '💬 ZONA GAMER'),
       type: type === 'voice' ? 'voice' : 'text',
       topic: topic || ''
     };
@@ -143,7 +211,7 @@ module.exports = {
   getMessages(channelId) {
     return state.messages[channelId] || [];
   },
-  addMessage({ channelId, author, isBot, botTag, avatarColor, content, embed, sticker, attachments }) {
+  addMessage({ channelId, author, isBot, botTag, avatarColor, content, embed, sticker, gif, replyTo, attachments }) {
     if (!state.messages[channelId]) state.messages[channelId] = [];
     const msg = {
       id: uuidv4(),
@@ -155,6 +223,8 @@ module.exports = {
       content: content || '',
       embed: embed || null,
       sticker: sticker || null,
+      gif: gif || null,
+      replyTo: replyTo || null,
       attachments: attachments || [],
       reactions: {},
       createdAt: new Date().toISOString()

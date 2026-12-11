@@ -44,7 +44,9 @@ app.get('/api/state', (req, res) => {
 app.get('/api/bots', (req, res) => {
   res.json({
     tracks: bots.BUILTIN_TRACKS,
+    emotes: bots.KICK_EMOTES,
     stickers: bots.STICKERS,
+    gifs: bots.GAMING_GIFS,
     musicState: bots.getMusicState()
   });
 });
@@ -82,7 +84,7 @@ app.get('/api/channels/:id/messages', (req, res) => {
 
 app.post('/api/channels/:id/messages', (req, res) => {
   const channelId = req.params.id;
-  const { author, avatarColor, content, attachments, sticker } = req.body;
+  const { author, avatarColor, content, attachments, sticker, gif, replyTo } = req.body;
   const username = author || 'Gamer';
 
   const msg = db.addMessage({
@@ -91,6 +93,8 @@ app.post('/api/channels/:id/messages', (req, res) => {
     avatarColor: avatarColor || '#8b5cf6',
     content: content || '',
     sticker: sticker || null,
+    gif: gif || null,
+    replyTo: replyTo || null,
     attachments: attachments || []
   });
   io.to(`text:${channelId}`).emit('chat:message', msg);
@@ -223,8 +227,8 @@ io.on('connection', (socket) => {
 
     if (!welcomedUsers.has(cleanName)) {
       welcomedUsers.add(cleanName);
-      const welcomeMsg = db.addMessage(bots.createWelcomeMessage(cleanName, 'ch-general'));
-      io.to('text:ch-general').emit('chat:message', welcomeMsg);
+      const welcomeMsg = db.addMessage(bots.createWelcomeMessage(cleanName, 'ch-bienvenida'));
+      io.to('text:ch-bienvenida').emit('chat:message', welcomeMsg);
     }
   });
 
@@ -256,6 +260,8 @@ io.on('connection', (socket) => {
       avatarColor,
       content: payload.content,
       sticker: payload.sticker || null,
+      gif: payload.gif || null,
+      replyTo: payload.replyTo || null,
       attachments: payload.attachments
     });
     io.to(`text:${payload.channelId}`).emit('chat:message', msg);
